@@ -47,19 +47,64 @@
     return String(t || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
       .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   }
-  function nombreLocalidad(id) {
+  // Barrios de cada partido (docs/barrios.js): { "zona/partido": { idBarrio: "Nombre" } }
+  const BARRIOS = (typeof module !== "undefined" && module.exports) ? require("./barrios.js") : (root.BuscacasaBarrios || {});
+
+  // Id de una localidad: "tigre" (partido) o "tres-de-febrero/ciudad-jardin-lomas-del-palomar" (barrio).
+  // Igual a ruta_localidad() de mercadolibre.py
+  function rutaLocalidad(t) {
+    return String(t || "").split("/").map((x) => x.trim())
+      .filter((x) => slug(x)).map((x) => (/^[a-z0-9-]+$/.test(x) ? x : slug(x))).join("/");
+  }
+  function nombrePartido(id) {
     if (NOMBRES_ESPECIALES[id]) return NOMBRES_ESPECIALES[id];
     return id.split("-").map((p, i) => (i > 0 && ["de", "del", "y"].includes(p)) || p.length === 1
       ? (p.length === 1 ? p.toUpperCase() + "." : p) : p[0].toUpperCase() + p.slice(1)).join(" ");
   }
-  // Acepta "Vicente López" o "vicente-lopez"
-  function localidadId(texto, zona) {
-    const s = slug(texto);
-    const lista = LOCALIDADES[zona] || [];
-    return lista.includes(s) ? s : s;
+  function barriosDe(zona, partido) { return BARRIOS[`${zona}/${partido}`] || {}; }
+  // Nombre para mostrar: "Tigre" o "Ciudad Jardín Lomas del Palomar (Tres de Febrero)"
+  function nombreLocalidad(id, zona) {
+    const [partido, barrio] = rutaLocalidad(id).split("/");
+    if (!barrio) return nombrePartido(partido || "");
+    let nb = zona ? barriosDe(zona, partido)[barrio] : null;
+    if (!nb) for (const k in BARRIOS) if (k.endsWith("/" + partido) && BARRIOS[k][barrio]) nb = BARRIOS[k][barrio];
+    return `${nb || nombrePartido(barrio)} (${nombrePartido(partido)})`;
+  }
+  // Todas las opciones de una zona: partidos y sus barrios
+  function opcionesLocalidad(zona) {
+    const r = [];
+    (LOCALIDADES[zona] || []).forEach((p) => {
+      r.push({ id: p, nombre: nombrePartido(p) });
+      Object.keys(barriosDe(zona, p)).forEach((bid) => r.push({ id: `${p}/${bid}`, nombre: nombreLocalidad(`${p}/${bid}`, zona) }));
+    });
+    return r;
   }
   function localidadConocida(id, zona) {
-    return (LOCALIDADES[zona] || []).includes(id);
+    const [partido, barrio] = rutaLocalidad(id).split("/");
+    if (!(LOCALIDADES[zona] || []).includes(partido)) return false;
+    return !barrio || barrio in barriosDe(zona, partido);
+  }
+  // Busca lo que escribió la persona ("Ciudad Jardin", "El Palomar (Morón)", "tigre") en una zona.
+  function coincidencias(texto, zona) {
+    const s = slug(texto);
+    if (!s) return [];
+    const ops = opcionesLocalidad(zona);
+    const exactas = ops.filter((o) => slug(o.nombre) === s || o.id === s || slug(o.nombre.replace(/\s*\(.*\)$/, "")) === s);
+    if (exactas.length) return exactas;
+    return ops.filter((o) => slug(o.nombre.replace(/\s*\(.*\)$/, "")).startsWith(s));
+  }
+  // Devuelve el id a guardar: el de la lista si hay una sola coincidencia (o una exacta), si no lo escrito
+  function localidadId(texto, zona) {
+    if (/^[a-z0-9-]+\/[a-z0-9-]+$/.test(String(texto).trim())) return String(texto).trim();
+    const c = coincidencias(texto, zona);
+    const partido = c.find((o) => !o.id.includes("/"));
+    if (c.length === 1) return c[0].id;
+    if (partido && slug(partido.nombre) === slug(texto)) return partido.id;
+    return rutaLocalidad(texto);
+  }
+  // En qué otras zonas existe (para avisar si se eligió la zona equivocada)
+  function zonasDondeExiste(texto) {
+    return ZONAS.filter((z) => coincidencias(texto, z.id).length).map((z) => z.nombre);
   }
 
   const num = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n) : 0; };
@@ -74,7 +119,7 @@
     if (b.excluir_emprendimientos !== false) partes.push("propiedades-individuales");
     if (b.zona) {
       partes.push(slug(b.zona));
-      if (localidad) partes.push(slug(localidad));
+      if (rutaLocalidad(localidad)) partes.push(rutaLocalidad(localidad));
     }
     const f = [];
     const moneda = String(b.moneda || "USD").toUpperCase();
@@ -117,7 +162,7 @@
     r.operacion = ["venta", "alquiler"].includes(r.operacion) ? r.operacion : "venta";
     r.tipo = ["casas", "departamentos", "ph"].includes(r.tipo) ? r.tipo : "casas";
     r.zona = slug(r.zona);
-    r.localidades = (r.localidades || []).map(slug).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i);
+    r.localidades = (r.localidades || []).map(rutaLocalidad).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i);
     r.moneda = String(r.moneda || "USD").toUpperCase() === "ARS" ? "ARS" : "USD";
     CAMPOS_NUM.forEach((k) => { r[k] = num(r[k]); });
     CAMPOS_BOOL.forEach((k) => { r[k] = !!r[k]; });
@@ -175,7 +220,11 @@
       const n = `Búsqueda ${i + 1}`;
       if (!b.zona) a.push(`${n}: elegí una zona.`);
       (b.localidades || []).forEach((l) => {
-        if (!localidadConocida(l, b.zona)) a.push(`${n}: “${l}” no está en la lista verificada de ${b.zona}. Si MercadoLibre no la reconoce, el programa te avisa por Telegram.`);
+        if (localidadConocida(l, b.zona)) return;
+        const nombreZona = (ZONAS.find((z) => z.id === b.zona) || {}).nombre || b.zona;
+        const otras = zonasDondeExiste(l.split("/").pop()).filter((z) => z !== nombreZona);
+        a.push(`${n}: “${nombreLocalidad(l, b.zona)}” no está en la lista de ${nombreZona}.` +
+          (otras.length ? ` Aparece en ${otras.join(" y ")}: cambiá la zona de esta búsqueda.` : " Elegí una opción de la lista que aparece al escribir; si MercadoLibre no la reconoce, el programa te avisa por Telegram."));
       });
       if (num(b.precio_min) && num(b.precio_max) && num(b.precio_min) > num(b.precio_max)) a.push(`${n}: el precio mínimo es mayor que el máximo.`);
     });
@@ -190,7 +239,8 @@
     return m ? `${m[1]}/${m[2]}` : "";
   }
 
-  const api = { ZONAS, LOCALIDADES, slug, nombreLocalidad, localidadId, localidadConocida, construirUrl,
+  const api = { ZONAS, LOCALIDADES, BARRIOS, slug, rutaLocalidad, nombreLocalidad, opcionesLocalidad, coincidencias,
+    localidadId, localidadConocida, zonasDondeExiste, construirUrl,
     busquedaVacia, configVacia, normalizarBusqueda, desdeObjeto, aYaml, avisos, parseRepo };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Buscacasa = api;

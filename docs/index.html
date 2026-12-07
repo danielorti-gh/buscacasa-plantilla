@@ -349,7 +349,7 @@
     <details><summary>¿Por qué al activar una búsqueda no me mandó todas las propiedades?</summary><p>Para no llenarte el chat, la primera vez solo te dice cuántas hay publicadas hoy (con un link para verlas) y desde ahí te avisa de cada una nueva.</p></details>
     <details><summary>Puse precio en dólares y me llegó uno en pesos</summary><p>MercadoLibre convierte los precios con su cotización: si un aviso en pesos equivale a un valor dentro de tu rango en dólares, lo incluye.</p></details>
     <details><summary>¿Qué es “excluir emprendimientos”?</summary><p>Los emprendimientos son desarrollos con muchas unidades (“3 a 6 dormitorios”, “desde US$…”). Suelen aparecer primero y repetirse; excluirlos deja solo propiedades individuales.</p></details>
-    <details><summary>Me llegó un aviso de que una localidad no existe</summary><p>MercadoLibre no reconoce ese nombre. Elegí una localidad de la lista que aparece al escribir en “Localidades”, o dejá vacío para buscar en toda la zona.</p></details>
+    <details><summary>Me llegó un aviso de que una localidad no existe</summary><p>MercadoLibre no reconoce ese nombre. Elegí una opción de la lista que aparece al escribir en “Localidades o barrios”, o dejá vacío para buscar en toda la zona. Ojo con la zona: por ejemplo, Ciudad Jardín y El Palomar están en GBA Oeste (partidos de Tres de Febrero y Morón), no en GBA Norte.</p></details>
     <details><summary>¿Busca en Zonaprop o Argenprop?</summary><p>Por ahora solo en MercadoLibre: esos portales bloquean a los programas automáticos.</p></details>
     <details><summary>¿Usa mi cuenta de MercadoLibre?</summary><p>No. Lee los avisos públicos, como cualquier persona sin iniciar sesión.</p></details>
     <details><summary>¿Cómo cambio el token o el chat de Telegram?</summary><p>En “Mi Buscacasa” → “Claves de Telegram”, tocá el lápiz del secreto y pegá el valor nuevo. Si alguien vio tu token, generá uno nuevo mandando <code>/revoke</code> a @BotFather.</p></details>
@@ -360,6 +360,7 @@
 
 <datalist id="dlZona"></datalist>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+<script src="barrios.js"></script>
 <script src="logica.js"></script>
 <script>
 (function () {
@@ -497,7 +498,7 @@
         <div><label>Zona</label><select data-k="zona">${zonas}</select></div>
       </div>
       <div class="field"><label>Localidades o barrios</label>
-        <div class="hint">Escribí y elegí de la lista. Vacío = toda la zona.</div>
+        <div class="hint">Escribí y elegí de la lista: un partido entero (ej. Tres de Febrero) o un barrio (ej. Ciudad Jardín Lomas del Palomar). Vacío = toda la zona.</div>
         <div class="chips" data-loc></div></div>
       <div class="sub">Precio</div>
       <div class="fgrid">
@@ -548,18 +549,19 @@
     const cont = $("[data-loc]", card);
     const listId = "dlLoc" + i;
     function renderLoc() {
-      const opciones = (B.LOCALIDADES[b.zona] || []).map((id) => `<option value="${esc(B.nombreLocalidad(id))}">`).join("");
+      const ops = B.opcionesLocalidad(b.zona);
+      const opciones = ops.map((o) => `<option value="${esc(o.nombre)}">`).join("");
       cont.innerHTML = b.localidades.map((id, j) =>
-        `<span class="chip${B.localidadConocida(id, b.zona) ? "" : " dudosa"}" title="${B.localidadConocida(id, b.zona) ? "" : "No está en la lista verificada"}">${esc(B.nombreLocalidad(id))}<button type="button" aria-label="Quitar" data-j="${j}">×</button></span>`).join("") +
-        `<input type="text" list="${listId}" placeholder="${b.localidades.length ? "Agregar…" : (B.LOCALIDADES[b.zona] ? "Ej: " + B.nombreLocalidad(B.LOCALIDADES[b.zona][0]) : "Escribí una localidad")}" aria-label="Agregar localidad"><datalist id="${listId}">${opciones}</datalist>`;
+        `<span class="chip${B.localidadConocida(id, b.zona) ? "" : " dudosa"}" title="${B.localidadConocida(id, b.zona) ? "" : "No está en la lista de esta zona"}">${esc(B.nombreLocalidad(id, b.zona))}<button type="button" aria-label="Quitar" data-j="${j}">×</button></span>`).join("") +
+        `<input type="text" list="${listId}" placeholder="${b.localidades.length ? "Agregar…" : (ops.length ? "Ej: " + ops[0].nombre : "Escribí una localidad")}" aria-label="Agregar localidad"><datalist id="${listId}">${opciones}</datalist>`;
       const inp = $("input", cont);
       const agregar = () => {
-        const id = B.slug(inp.value);
+        const id = B.localidadId(inp.value, b.zona);
         if (id && !b.localidades.includes(id)) b.localidades.push(id);
         renderLoc(); actualizarPreview(); guardar(); $("input", cont).focus();
       };
       inp.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === ",") && inp.value.trim()) { e.preventDefault(); agregar(); } });
-      inp.addEventListener("change", () => { if ((B.LOCALIDADES[b.zona] || []).includes(B.slug(inp.value))) agregar(); });
+      inp.addEventListener("change", () => { if (ops.some((o) => o.nombre === inp.value)) agregar(); });
     }
     cont.addEventListener("click", (e) => {
       const x = e.target.closest("button[data-j]");

@@ -1,11 +1,11 @@
-# 🏠 Buscacasa
+﻿# 🏠 Buscacasa
 
 **Alertas de casas y departamentos nuevos de MercadoLibre en Telegram, apenas se publican.**
 
 Buscacasa revisa MercadoLibre Inmuebles cada 30 minutos y te manda por Telegram, con foto,
 solo las propiedades nuevas que cumplen con lo que buscás: venta o alquiler, tipo, zona y
 localidades, precio en dólares o pesos, dormitorios, ambientes, baños, metros cuadrados,
-jardín, pileta, apto crédito y a estrenar/usado. Funciona gratis en GitHub: no hace falta
+jardín, pileta, apto crédito y a estrenar/usado. Se puede buscar en partidos enteros o en barrios puntuales (por ejemplo, Ciudad Jardín Lomas del Palomar). Funciona gratis en GitHub: no hace falta
 dejar ninguna computadora prendida.
 
 ## 👉 Panel de instalación y configuración

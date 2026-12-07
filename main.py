@@ -71,7 +71,7 @@ def main():
         log.info("%s: %d avisos%s", nombre, len(avisos), " (BLOQUEADO)" if bloqueado else "")
 
         for loc in no_reconocidas:
-            alerta = f"localidad:{ml.slug(b.get('zona', ''))}/{ml.slug(loc)}"
+            alerta = f"localidad:{ml.slug(b.get('zona', ''))}/{ml.ruta_localidad(loc)}"
             log.warning("MercadoLibre no reconoce la localidad %r en %r", loc, b.get("zona"))
             if alerta not in estado.alertas:
                 estado.alertas.add(alerta)
@@ -89,7 +89,7 @@ def main():
             locs = [l for l in (b.get("localidades") or [None]) if l not in no_reconocidas]
             links = ", ".join(
                 f'<a href="{html.escape(ml.construir_url(b, l, solo_hoy=solo_hoy), quote=True)}">'
-                f'{html.escape(l.replace("-", " ").title()) if l else "verlos en MercadoLibre"}</a>'
+                f'{html.escape(ml.nombre_localidad(l)) if l else "verlos en MercadoLibre"}</a>'
                 for l in locs)
             mensajes.append(f"🟢 <b>Búsqueda activada:</b> {html.escape(nombre)}\n"
                             f"Hay {len(nuevos)} avisos {'publicados hoy' if solo_hoy else 'actuales'} ({links}). "

@@ -74,6 +74,18 @@ def slug(texto: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", norm(texto)).strip("-")
 
 
+def ruta_localidad(localidad: str) -> str:
+    """"tigre" (partido) o "tres-de-febrero/ciudad-jardin-lomas-del-palomar" (barrio dentro del partido)."""
+    tramos = (x.strip() for x in str(localidad or "").split("/"))
+    # un tramo que ya es un id de MercadoLibre se respeta tal cual (algunos llevan "---")
+    return "/".join(t if re.fullmatch(r"[a-z0-9-]+", t) else slug(t) for t in tramos if slug(t))
+
+
+def nombre_localidad(localidad: str) -> str:
+    """Nombre legible del último tramo: "tres-de-febrero/ciudad-jardin" -> "Ciudad Jardin"."""
+    return " ".join(p for p in ruta_localidad(localidad).split("/")[-1].split("-") if p).title()
+
+
 def _rango_m2(minimo, maximo):
     a = f"{int(minimo)}{M2}" if minimo else "*"
     b = f"{int(maximo)}{M2}" if maximo else "*"
@@ -93,8 +105,8 @@ def construir_url(b: dict, localidad: str = None, desde: int = 1, solo_hoy: bool
         partes.append("propiedades-individuales")
     if b.get("zona"):
         partes.append(slug(b["zona"]))
-        if localidad:
-            partes.append(slug(localidad))
+        if ruta_localidad(localidad):
+            partes.append(ruta_localidad(localidad))
 
     f = []
     moneda = str(b.get("moneda", "USD")).upper()
@@ -198,11 +210,12 @@ def _pedir(url: str):
 
 
 def ubicacion_coincide(aviso: Aviso, zona: str, localidad: str = None) -> bool:
-    loc = norm(aviso.ubicacion).replace("-", " ")
-    if localidad and norm(localidad).replace("-", " ") not in loc:
+    texto = f"-{slug(aviso.ubicacion)}-"
+    # partido y, si hay, barrio: cada tramo tiene que figurar en la ubicación del aviso
+    if any(f"-{slug(tramo)}-" not in texto for tramo in ruta_localidad(localidad).split("/") if tramo):
         return False
     etiqueta = ETIQUETA_ZONA.get(slug(zona or ""))
-    return not etiqueta or loc.endswith(etiqueta)
+    return not etiqueta or norm(aviso.ubicacion).replace("-", " ").endswith(etiqueta)
 
 
 def buscar(b: dict, max_paginas: int = 2, solo_hoy: bool = True):
@@ -224,7 +237,7 @@ def buscar(b: dict, max_paginas: int = 2, solo_hoy: bool = True):
                 log.warning("MercadoLibre devolvió %s para %s", r.status_code, url)
                 break
             # Si la localidad no existe, ML la convierte en texto libre y pierde la zona
-            if pagina == 0 and localidad and f"/{slug(b.get('zona', ''))}/{slug(localidad)}/" not in r.url:
+            if pagina == 0 and localidad and f"/{slug(b.get('zona', ''))}/{ruta_localidad(localidad)}/" not in r.url:
                 no_reconocidas.append(localidad)
                 break
             en_pagina = 0
