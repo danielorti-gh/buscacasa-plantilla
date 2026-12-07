@@ -1,0 +1,33 @@
+# ============================================================
+#  Buscacasa - configuración
+#  Se puede editar con el panel (pestaña "Qué buscar").
+# ============================================================
+
+# Mirar solo avisos publicados hoy (recomendado: así te enterás primero)
+solo_publicados_hoy: true
+# Páginas de resultados por búsqueda y localidad (48 avisos por página)
+max_paginas: 2
+# Máximo de avisos por mensaje en cada revisión (el resto se resume)
+max_avisos_por_corrida: 15
+
+busquedas:
+  - nombre: 'Casas en Zona Norte'
+    operacion: venta            # venta | alquiler
+    tipo: casas                 # casas | departamentos | ph
+    zona: bsas-gba-norte        # zona de MercadoLibre
+    localidades: ['vicente-lopez', 'san-isidro', 'tigre']   # vacío = toda la zona
+    moneda: USD                 # USD | ARS
+    precio_min: 0               # 0 = sin mínimo
+    precio_max: 250000          # 0 = sin máximo
+    dormitorios_min: 3
+    ambientes_min: 0
+    banos_min: 0
+    superficie_total_min: 0
+    superficie_total_max: 0
+    superficie_cubierta_min: 0
+    superficie_cubierta_max: 0
+    jardin: true
+    pileta: false               # false = no importa
+    apto_credito: false
+    condicion: cualquiera       # cualquiera | nuevo | usado
+    excluir_emprendimientos: true
