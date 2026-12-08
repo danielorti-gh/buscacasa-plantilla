@@ -3,6 +3,10 @@ name: Buscar propiedades
 on:
   schedule:
     - cron: "*/30 * * * *"   # cada 30 min (GitHub puede retrasarlo 5-15 min)
+    # Para que avise solo a ciertas horas, reemplazar la línea de arriba por (hora UTC = Argentina + 3):
+    #   - cron: "0 15 * * *"    # 12:00 Argentina
+    #   - cron: "0 23 * * *"    # 20:00 Argentina
+    #   - cron: "30 2 * * *"    # 23:30 Argentina: junta sin avisar lo publicado a la noche
   workflow_dispatch:           # botón "Run workflow" para correrlo a mano
 
 concurrency:
@@ -50,7 +54,8 @@ jobs:
           key: vistos-${{ github.run_id }}
           restore-keys: vistos-
 
-      - run: python main.py
+      # La corrida de las 23:30 solo junta (MercadoLibre filtra por "publicados hoy")
+      - run: python main.py ${{ github.event.schedule == '30 2 * * *' && '--juntar' || '' }}
         if: steps.check.outputs.listo == 'si'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

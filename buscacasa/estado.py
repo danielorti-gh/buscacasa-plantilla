@@ -14,6 +14,9 @@ class Estado:
         self.busquedas_iniciadas = set(data.get("busquedas_iniciadas", []))
         self.alertas = set(data.get("alertas", []))  # alertas ya enviadas (para no repetirlas)
         self.bloqueos_seguidos = int(data.get("bloqueos_seguidos", 0))
+        # Juntados en una revisión silenciosa (--juntar), para mandar en la próxima revisión normal
+        self.pendientes = data.get("pendientes", [])  # avisos como dict
+        self.mensajes_pendientes = data.get("mensajes_pendientes", [])
 
     def visto(self, aviso_id: str) -> bool:
         return aviso_id in self.vistos
@@ -30,4 +33,6 @@ class Estado:
             "busquedas_iniciadas": sorted(self.busquedas_iniciadas),
             "alertas": sorted(self.alertas),
             "bloqueos_seguidos": self.bloqueos_seguidos,
+            "pendientes": self.pendientes,
+            "mensajes_pendientes": self.mensajes_pendientes,
         }, indent=1), "utf-8")

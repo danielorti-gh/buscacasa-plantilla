@@ -3,6 +3,7 @@
 Uso:
     python main.py              # corrida normal
     python main.py --dry-run    # muestra lo que encontraría, no envía ni guarda
+    python main.py --juntar     # revisa sin avisar: guarda lo nuevo para la próxima corrida normal
     python main.py --test-telegram
 """
 import argparse
@@ -10,6 +11,7 @@ import html
 import logging
 import os
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 import yaml
@@ -19,7 +21,7 @@ from buscacasa.estado import Estado
 from buscacasa.telegram import Telegram
 
 RAIZ = Path(__file__).parent
-AVISAR_TRAS_BLOQUEOS = 6  # corridas seguidas bloqueadas (~3 horas) antes de avisar
+AVISAR_TRAS_BLOQUEOS = 6  # corridas seguidas bloqueadas antes de avisar
 log = logging.getLogger("buscacasa")
 
 
@@ -43,6 +45,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--test-telegram", action="store_true")
+    ap.add_argument("--juntar", action="store_true",
+                    help="revisar sin mandar nada; lo nuevo se manda en la próxima corrida normal")
     ap.add_argument("--config", default=str(RAIZ / "config.yaml"))
     args = ap.parse_args()
 
@@ -106,12 +110,28 @@ def main():
     else:
         estado.bloqueos_seguidos = 0
     if estado.bloqueos_seguidos == AVISAR_TRAS_BLOQUEOS:
-        mensajes.append("⚠️ <b>Buscacasa:</b> hace unas 3 horas que MercadoLibre no responde a las búsquedas. "
+        mensajes.append("⚠️ <b>Buscacasa:</b> hace varias revisiones seguidas que MercadoLibre no responde a las búsquedas. "
                         "Suele resolverse solo; si sigue así mañana, avisá a quien te lo instaló.")
 
     # Sin repetir entre búsquedas
     unicos = list({a.id: a for a in a_enviar}.values())
     log.info("Total a notificar: %d", len(unicos))
+
+    if args.juntar and not args.dry_run:
+        # Revisión silenciosa: se guarda todo para mandarlo en la próxima revisión normal
+        ya = {d["id"] for d in estado.pendientes}
+        estado.pendientes += [asdict(a) for a in unicos if a.id not in ya]
+        estado.mensajes_pendientes += mensajes
+        log.info("Modo juntar: %d avisos pendientes para la próxima revisión", len(estado.pendientes))
+        estado.guardar()
+        return
+
+    # Lo juntado en la revisión silenciosa va primero
+    if estado.pendientes and not args.dry_run:
+        guardados = [ml.Aviso(**d) for d in estado.pendientes]
+        unicos = list({a.id: a for a in guardados + unicos}.values())
+        mensajes = estado.mensajes_pendientes + mensajes
+        estado.pendientes, estado.mensajes_pendientes = [], []
 
     if args.dry_run:
         for m in mensajes:
